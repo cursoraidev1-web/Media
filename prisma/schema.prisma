@@ -1,0 +1,242 @@
+// This is your Prisma schema file
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  EDITOR
+  AUTHOR
+  MODERATOR
+}
+
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum ArticleStatus {
+  DRAFT
+  REVIEW
+  PUBLISHED
+  SCHEDULED
+}
+
+enum CommentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum AdLocation {
+  HOME_TOP
+  SIDEBAR
+  INLINE_ARTICLE
+}
+
+model User {
+  id           String     @id @default(cuid())
+  name         String
+  email        String     @unique
+  passwordHash String
+  role         Role
+  avatarUrl    String?
+  status       UserStatus @default(ACTIVE)
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  articles        Article[]       @relation("ArticleAuthor")
+  editedArticles  Article[]       @relation("ArticleEditor")
+  uploadedMedia   Media[]
+  aiRequests      AIRequest[]
+
+  @@map("users")
+}
+
+model Article {
+  id                 String        @id @default(cuid())
+  title              String
+  slug               String        @unique
+  excerpt            String?
+  body               String
+  status             ArticleStatus @default(DRAFT)
+  categoryId         String
+  featuredImageUrl   String?
+  seoTitle           String?
+  seoDescription     String?
+  authorId           String
+  editorId           String?
+  publishedAt        DateTime?
+  scheduledFor       DateTime?
+  viewCount          Int           @default(0)
+  readingTimeMinutes Int
+  isInvestigation    Boolean       @default(false)
+  createdAt          DateTime      @default(now())
+  updatedAt          DateTime      @updatedAt
+
+  category Category     @relation(fields: [categoryId], references: [id])
+  author   User         @relation("ArticleAuthor", fields: [authorId], references: [id])
+  editor   User?        @relation("ArticleEditor", fields: [editorId], references: [id])
+  tags     ArticleTag[]
+  comments Comment[]
+
+  @@index([slug])
+  @@index([categoryId])
+  @@index([status])
+  @@index([publishedAt])
+  @@map("articles")
+}
+
+model Category {
+  id          String   @id @default(cuid())
+  name        String
+  slug        String   @unique
+  description String?
+  parentId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  parent   Category?  @relation("CategoryHierarchy", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryHierarchy")
+  articles Article[]
+
+  @@index([slug])
+  @@map("categories")
+}
+
+model Tag {
+  id        String   @id @default(cuid())
+  name      String
+  slug      String   @unique
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  articles ArticleTag[]
+
+  @@index([slug])
+  @@map("tags")
+}
+
+model ArticleTag {
+  articleId String
+  tagId     String
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@map("article_tags")
+}
+
+model Comment {
+  id        String        @id @default(cuid())
+  articleId String
+  userName  String
+  userEmail String
+  body      String
+  status    CommentStatus @default(PENDING)
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@index([status])
+  @@map("comments")
+}
+
+model Media {
+  id           String   @id @default(cuid())
+  fileName     String
+  url          String
+  type         String
+  size         Int
+  uploadedById String?
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  uploadedBy User? @relation(fields: [uploadedById], references: [id])
+
+  @@map("media")
+}
+
+model AdSlot {
+  id          String     @id @default(cuid())
+  name        String
+  location    AdLocation
+  description String?
+  createdAt   DateTime   @default(now())
+  updatedAt   DateTime   @updatedAt
+
+  campaigns AdCampaign[]
+
+  @@map("ad_slots")
+}
+
+model AdCampaign {
+  id             String   @id @default(cuid())
+  name           String
+  advertiserName String
+  startDate      DateTime
+  endDate        DateTime
+  targetUrl      String
+  creativeUrl    String
+  slotId         String
+  isActive       Boolean  @default(true)
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  slot AdSlot @relation(fields: [slotId], references: [id])
+
+  @@index([slotId])
+  @@index([isActive])
+  @@map("ad_campaigns")
+}
+
+model AnalyticsPageView {
+  id          String   @id @default(cuid())
+  articleId   String?
+  path        String
+  date        DateTime
+  views       Int
+  uniqueViews Int
+  createdAt   DateTime @default(now())
+
+  @@index([articleId])
+  @@index([date])
+  @@index([path])
+  @@map("analytics_page_views")
+}
+
+model AIRequest {
+  id          String   @id @default(cuid())
+  userId      String?
+  action      String
+  tokensUsed  Int?
+  rawPrompt   String?
+  rawResponse String?
+  success     Boolean
+  createdAt   DateTime @default(now())
+
+  user User? @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([action])
+  @@map("ai_requests")
+}
+
+model Setting {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  value     Json
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([key])
+  @@map("settings")
+}
